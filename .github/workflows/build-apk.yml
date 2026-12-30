@@ -1,0 +1,61 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/app-android-camera-hd-simples
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: apps/app-android-camera-hd-simples/package-lock.json
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          chmod -R +x node_modules/.bin || true
+
+      - name: Prebuild Android & Bundle JS
+        run: |
+          npx expo prebuild --platform android --clean --non-interactive
+          mkdir -p android/app/src/main/assets android/app/src/main/res
+          ENTRY_FILE="node_modules/expo/AppEntry.js"
+          if [ -f "index.js" ]; then
+            ENTRY_FILE="index.js"
+          fi
+          npx expo export:embed \
+            --platform android \
+            --dev false \
+            --entry-file "$ENTRY_FILE" \
+            --bundle-output android/app/src/main/assets/index.android.bundle \
+            --assets-dest android/app/src/main/res
+
+      - name: Build APK Debug
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-android-camera-hd-simples-debug
+          path: apps/app-android-camera-hd-simples/android/app/build/outputs/apk/debug/*.apk
